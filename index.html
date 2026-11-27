@@ -164,14 +164,13 @@ function startGame(){
   loadStudsAuto();
 
   // Solid blocks: x,z,w,h,d,color,isSpawn
-  // The white pad at [-16, -10] is the spawnpoint with spawn.png on top; others get colored studs on top
   var B=[
     [-16,-10,14,1,14,0xdde8f2,true],
     [10,-8,8,3,8,0xa3a2a5,false],
     [20,-8,8,6,8,0x7f8a96,false],
     [30,-8,8,9,8,0x5f6b78,false]
   ];
-  var blockTops=[];
+  var blockTopMats=[];
   var spawnTopMat=null;
 
   B.forEach(function(b){
@@ -180,7 +179,7 @@ function startGame(){
     if(b[6]){
       spawnTopMat=topMat;
     }else{
-      blockTops.push({mat:topMat,w:b[2],d:b[4]});
+      blockTopMats.push(topMat);
     }
     // BoxGeometry material order: +x, -x, +y (top), -y (bottom), +z, -z
     var mats=[sideMat,sideMat,topMat,sideMat,sideMat,sideMat];
@@ -191,13 +190,13 @@ function startGame(){
 
   function updateBlockStuds(){
     if(!studImg)return;
-    blockTops.forEach(function(item){
+    blockTopMats.forEach(function(mat){
       var tex=new THREE.Texture(studImg);
       tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
-      tex.repeat.set(item.w/4,item.d/4);
+      tex.repeat.set(1,1);
       tex.needsUpdate=true;
-      item.mat.map=tex;
-      item.mat.needsUpdate=true;
+      mat.map=tex;
+      mat.needsUpdate=true;
     });
   }
 
