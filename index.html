@@ -32,10 +32,6 @@ canvas{display:block;width:100%;height:100%}
 .keys i{font-style:normal;border:2px solid #fff;border-radius:3px;min-width:24px;height:22px;line-height:22px;text-align:center;font-size:14px;padding:0 3px}
 #left{position:fixed;inset:0;background:#10151c;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;font-size:20px;z-index:4}
 #hint{position:fixed;bottom:10px;left:10px;font-size:12px;color:#fff;text-shadow:0 1px 2px #0008;z-index:2}
-#pick{position:fixed;bottom:10px;right:10px;display:flex;gap:6px;align-items:center;z-index:2}
-#pick label,#pick button{font-size:11px;color:#fff;background:rgba(0,0,0,.45);padding:4px 8px;border-radius:3px;cursor:pointer;border:0;font-family:var(--font)}
-#pick button:hover,#pick label:hover{background:rgba(0,0,0,.65)}
-#pick input{display:none}
 #status{position:fixed;top:44px;left:10px;font-size:11px;color:#fff;background:rgba(0,0,0,.45);padding:3px 7px;border-radius:3px;pointer-events:none;z-index:2}
 </style></head><body>
 <canvas id="c"></canvas>
@@ -48,10 +44,6 @@ canvas{display:block;width:100%;height:100%}
 <div class="keys"><button data-k="r"><i>R</i>Reset Character</button><button data-k="l"><i>L</i>Leave Game</button><button data-k="esc"><i>ESC</i>Resume Game</button></div></div>
 <div id="left">You left the game.<button class="b" id="rejoin" style="height:34px;font-size:16px">Rejoin</button></div>
 <div id="hint">WASD move · Space jump · Right-drag or arrow keys rotate camera · Scroll zoom · Esc menu</div>
-<div id="pick">
-  <label>Load studs.png<input type="file" id="studInput" accept="image/*"></label>
-  <label>Load r6rig.glb<input type="file" id="glbInput" accept=".glb,.gltf"></label>
-</div>
 <script>
 (function(){
 var statusEl=document.getElementById('status');
@@ -145,13 +137,16 @@ function startGame(){
   gr.rotation.x=-Math.PI/2;
   S.add(gr);
 
+  var studImg=null;
   function setStudsFromImg(img){
+    studImg=img;
     var tex=new THREE.Texture(img);
     tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
     tex.repeat.set(128,128);
     tex.needsUpdate=true;
     floorMat.map=tex;
     floorMat.needsUpdate=true;
+    updateBlockStuds();
   }
 
   function loadStudsAuto(){
@@ -168,22 +163,64 @@ function startGame(){
   }
   loadStudsAuto();
 
-  document.getElementById('studInput').onchange=function(e){
-    var file=e.target.files&&e.target.files[0];
-    if(!file)return;
-    var url=URL.createObjectURL(file);
-    var im=new Image();
-    im.onload=function(){setStudsFromImg(im);URL.revokeObjectURL(url)};
-    im.src=url;
-  };
+  // Solid blocks: x,z,w,h,d,color,isSpawn
+  // The white pad at [-16, -10] is the spawnpoint with spawn.png on top; others get colored studs on top
+  var B=[
+    [-16,-10,14,1,14,0xdde8f2,true],
+    [10,-8,8,3,8,0xa3a2a5,false],
+    [20,-8,8,6,8,0x7f8a96,false],
+    [30,-8,8,9,8,0x5f6b78,false]
+  ];
+  var blockTops=[];
+  var spawnTopMat=null;
 
-  // Solid blocks: x,z,w,h,d,color
-  var B=[[-16,-10,14,1,14,0xdde8f2],[10,-8,8,3,8,0xa3a2a5],[20,-8,8,6,8,0x7f8a96],[30,-8,8,9,8,0x5f6b78]];
   B.forEach(function(b){
-    var m=new THREE.Mesh(new THREE.BoxGeometry(b[2],b[3],b[4]),new THREE.MeshLambertMaterial({color:b[5]}));
+    var sideMat=new THREE.MeshLambertMaterial({color:b[5]});
+    var topMat=new THREE.MeshLambertMaterial({color:b[5]});
+    if(b[6]){
+      spawnTopMat=topMat;
+    }else{
+      blockTops.push({mat:topMat,w:b[2],d:b[4]});
+    }
+    // BoxGeometry material order: +x, -x, +y (top), -y (bottom), +z, -z
+    var mats=[sideMat,sideMat,topMat,sideMat,sideMat,sideMat];
+    var m=new THREE.Mesh(new THREE.BoxGeometry(b[2],b[3],b[4]),mats);
     m.position.set(b[0],b[3]/2,b[1]);
     S.add(m);
   });
+
+  function updateBlockStuds(){
+    if(!studImg)return;
+    blockTops.forEach(function(item){
+      var tex=new THREE.Texture(studImg);
+      tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+      tex.repeat.set(item.w/4,item.d/4);
+      tex.needsUpdate=true;
+      item.mat.map=tex;
+      item.mat.needsUpdate=true;
+    });
+  }
+
+  function loadSpawnAuto(){
+    if(!spawnTopMat)return;
+    var urls=['./spawn.png','spawn.png'];
+    var idx=0;
+    function tryNext(){
+      if(idx>=urls.length)return;
+      var im=new Image();
+      im.onload=function(){
+        var tex=new THREE.Texture(im);
+        tex.needsUpdate=true;
+        spawnTopMat.color.setHex(0xffffff);
+        spawnTopMat.map=tex;
+        spawnTopMat.needsUpdate=true;
+      };
+      im.onerror=function(){idx++;tryNext()};
+      im.src=urls[idx];
+    }
+    tryNext();
+  }
+  loadSpawnAuto();
 
   // Player container (P.position.y = ground/feet height)
   var P=new THREE.Group();S.add(P);
@@ -192,29 +229,6 @@ function startGame(){
   var userScaleMult=3.1676;
   var MODEL_YAW_OFFSET=Math.PI;
   var FOOT_LIFT=1.5;
-
-  // Fallback R6 rig: feet at y = 0, torso at y = 3, head at y = 4.6
-  var fbRoot=new THREE.Group();P.add(fbRoot);
-  var fbMat=new THREE.MeshLambertMaterial({color:0x7f7f7f});
-  var fbTorso=new THREE.Mesh(new THREE.BoxGeometry(2,2,1),fbMat);fbTorso.position.y=3;fbRoot.add(fbTorso);
-  var fbHead=new THREE.Mesh(new THREE.CylinderGeometry(.625,.625,1.2,24),fbMat);fbHead.position.y=4.6;fbRoot.add(fbHead);
-  var f=document.createElement('canvas');f.width=f.height=128;var fx=f.getContext('2d');
-  fx.fillStyle='#7f7f7f';fx.fillRect(0,0,128,128);fx.fillStyle='#000';
-  fx.beginPath();fx.ellipse(46,52,6,12,0,0,7);fx.ellipse(82,52,6,12,0,0,7);fx.fill();
-  fx.lineWidth=6;fx.lineCap='round';fx.beginPath();fx.arc(64,60,32,.2*Math.PI,.8*Math.PI);fx.stroke();
-  var face=new THREE.Mesh(new THREE.PlaneGeometry(.9,.9),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(f)}));
-  face.position.set(0,4.6,-.628);face.rotation.y=Math.PI;fbRoot.add(face);
-
-  function makePart(x,y,w,h,d){
-    var mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),fbMat);
-    mesh.position.set(x,y,0);
-    fbRoot.add(mesh);
-    return mesh;
-  }
-  makePart(1.5,3,1,2,1);
-  makePart(-1.5,3,1,2,1);
-  makePart(.5,1,1,2,1);
-  makePart(-.5,1,1,2,1);
 
   function alignRigToPlayer(){
     if(!gltfRig)return;
@@ -274,22 +288,20 @@ function startGame(){
 
       baseScale=1;
       userScaleMult=3.1676;
-      fbRoot.visible=false;
       alignRigToPlayer();
     }catch(err){
-      fbRoot.visible=true;
-      setStatus('Rig: Built-in R6 (GLB error: '+err.message+')');
+      setStatus('Rig: None (GLB error: '+err.message+')');
     }
   }
 
-  setStatus('Rig: Built-in R6');
+  setStatus('Rig: None');
   var loader=(typeof THREE.GLTFLoader==='function')?new THREE.GLTFLoader():null;
   if(loader&&location.protocol!=='file:'){
     var rigPaths=['./r6rig.glb','r6rig.glb','./r6 rig.glb'];
     var rigIdx=0;
     function tryLoadRig(){
       if(rigIdx>=rigPaths.length){
-        setStatus('Rig: Built-in R6');
+        setStatus('Rig: None');
         return;
       }
       var path=rigPaths[rigIdx++];
@@ -297,26 +309,13 @@ function startGame(){
     }
     tryLoadRig();
   }else if(location.protocol==='file:'){
-    setStatus('Rig: Built-in R6 (use local server or file picker for GLB)');
+    setStatus('Rig: None');
   }
 
-  document.getElementById('glbInput').onchange=function(e){
-    var file=e.target.files&&e.target.files[0];
-    if(!file||!loader)return;
-    var url=URL.createObjectURL(file);
-    loader.load(url,function(gltf){
-      attachGLB(gltf);
-      URL.revokeObjectURL(url);
-    },undefined,function(){
-      URL.revokeObjectURL(url);
-      setStatus('Rig: Failed to parse GLB');
-    });
-  };
-
-  var WALK=16,JUMP=50,GRAV=196.2,pos=new THREE.Vector3(0,0,0),vy=0,ground=true,face_a=0,tgt=0;
+  var WALK=16,JUMP=50,GRAV=196.2,pos=new THREE.Vector3(-16,1,-10),vy=0,ground=true,face_a=0,tgt=0;
   var yaw=0,pit=.35,dist=12.5,keys={},open=false,ptr=null;
 
-  function reset(){pos.set(0,0,0);vy=0;face_a=0;if(open)setOpen(false)}
+  function reset(){pos.set(-16,1,-10);vy=0;face_a=0;if(open)setOpen(false)}
   function footH(px,pz,fy){
     var h=0;
     B.forEach(function(b){
