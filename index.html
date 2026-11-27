@@ -166,9 +166,9 @@ function startGame(){
   // Solid blocks: x,z,w,h,d,color,isSpawn
   var B=[
     [-16,-10,14,1,14,0xdde8f2,true],
-    [10,-8,8,3,8,0xa3a2a5,false],
-    [20,-8,8,6,8,0x7f8a96,false],
-    [30,-8,8,9,8,0x5f6b78,false]
+    [10,-8,8,3,8,0x3b82f6,false],
+    [20,-8,8,6,8,0xeab308,false],
+    [30,-8,8,9,8,0x22c55e,false]
   ];
   var blockTopMats=[];
   var spawnTopMat=null;
@@ -311,7 +311,7 @@ function startGame(){
     setStatus('Rig: None');
   }
 
-  var WALK=16,JUMP=50,GRAV=196.2,pos=new THREE.Vector3(-16,1,-10),vy=0,ground=true,face_a=0,tgt=0;
+  var WALK=16,JUMP=50,GRAV=196.2,STEP_MAX=1.5,pos=new THREE.Vector3(-16,1,-10),vy=0,ground=true,face_a=0,tgt=0;
   var yaw=0,pit=.35,dist=12.5,keys={},open=false,ptr=null;
 
   function reset(){pos.set(-16,1,-10);vy=0;face_a=0;if(open)setOpen(false)}
@@ -320,7 +320,7 @@ function startGame(){
     B.forEach(function(b){
       var hx=b[2]/2+1,hz=b[4]/2+1,dx=px-b[0],dz=pz-b[1];
       if(Math.abs(dx)<hx&&Math.abs(dz)<hz){
-        if(fy>=b[3]-.6)h=Math.max(h,b[3]);
+        if(fy>=b[3]-.6||b[3]-pos.y<=STEP_MAX)h=Math.max(h,b[3]);
         else{
           var ox=hx-Math.abs(dx),oz=hz-Math.abs(dz);
           if(ox<oz)pos.x+=ox*Math.sign(dx||1);
@@ -343,7 +343,9 @@ function startGame(){
     if(!open&&keys[' ']&&ground){vy=JUMP;ground=false}
     var prev=pos.y;vy-=GRAV*dt;pos.y+=vy*dt;
     var h=footH(pos.x,pos.z,prev);
-    if(pos.y<=h&&vy<=0){pos.y=h;vy=0;ground=true}
+    if(h>pos.y&&h-pos.y<=STEP_MAX&&vy<=0){
+      pos.y=h;vy=0;ground=true;
+    }else if(pos.y<=h&&vy<=0){pos.y=h;vy=0;ground=true}
     else if(pos.y>h+.05)ground=false;
 
     P.position.copy(pos);
