@@ -32,10 +32,14 @@ canvas{display:block;width:100%;height:100%}
 .keys i{font-style:normal;border:2px solid #fff;border-radius:3px;min-width:24px;height:22px;line-height:22px;text-align:center;font-size:14px;padding:0 3px}
 #left{position:fixed;inset:0;background:#10151c;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;font-size:20px;z-index:4}
 #hint{position:fixed;bottom:10px;left:10px;font-size:12px;color:#fff;text-shadow:0 1px 2px #0008;z-index:2}
-#status{position:fixed;top:44px;left:10px;max-width:min(520px,92vw);font-size:11px;line-height:1.35;color:#fff;background:rgba(0,0,0,.55);padding:5px 8px;border-radius:3px;pointer-events:none;z-index:2;white-space:pre-line}
+#pick{position:fixed;bottom:10px;right:10px;display:flex;gap:6px;align-items:center;z-index:2}
+#pick label,#pick button{font-size:11px;color:#fff;background:rgba(0,0,0,.45);padding:4px 8px;border-radius:3px;cursor:pointer;border:0;font-family:var(--font)}
+#pick button:hover,#pick label:hover{background:rgba(0,0,0,.65)}
+#pick input{display:none}
+#status{position:fixed;top:44px;left:10px;font-size:11px;color:#fff;background:rgba(0,0,0,.45);padding:3px 7px;border-radius:3px;pointer-events:none;z-index:2}
 </style></head><body>
 <canvas id="c"></canvas>
-<div id="status">Booting...</div>
+<div id="status">Starting...</div>
 <div id="bar"><button id="mb" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
 <button aria-label="Chat"><svg viewBox="0 0 24 24"><path d="M3 4h18v12H9l-5 4V4z"/></svg></button><button aria-label="Backpack"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0112 0v13H6zM9 14h6"/></svg></button>
 <div id="me">Player<br><small>Account: 13+</small></div></div>
@@ -44,49 +48,30 @@ canvas{display:block;width:100%;height:100%}
 <div class="keys"><button data-k="r"><i>R</i>Reset Character</button><button data-k="l"><i>L</i>Leave Game</button><button data-k="esc"><i>ESC</i>Resume Game</button></div></div>
 <div id="left">You left the game.<button class="b" id="rejoin" style="height:34px;font-size:16px">Rejoin</button></div>
 <div id="hint">WASD move · Space jump · Right-drag or arrow keys rotate camera · Scroll zoom · Esc menu</div>
+<div id="pick">
+  <label>Load studs.png<input type="file" id="studInput" accept="image/*"></label>
+  <label>Load r6rig.glb<input type="file" id="glbInput" accept=".glb,.gltf"></label>
+</div>
 <script>
 (function(){
 var statusEl=document.getElementById('status');
-var diag={
-  engine:'JS running ('+location.protocol+')',
-  studs:'default grid',
-  rig:'Built-in R6',
-  lastGlitch:'none'
-};
-
-function renderDiag(){
-  if(!statusEl)return;
-  statusEl.textContent=[
-    diag.engine,
-    'Studs: '+diag.studs,
-    'Rig: '+diag.rig,
-    'Glitch log: '+diag.lastGlitch
-  ].join('\n');
-}
-
-function noteGlitch(msg){
-  diag.lastGlitch=msg;
-  renderDiag();
-}
-
-renderDiag();
+function setStatus(msg){if(statusEl)statusEl.textContent=msg;}
 
 addEventListener('error',function(e){
-  noteGlitch((e&&e.message?e.message:'script error')+(e&&e.lineno?' @line '+e.lineno:''));
+  setStatus('Error: '+(e&&e.message?e.message:'script error'));
 });
 addEventListener('unhandledrejection',function(e){
   var r=e&&e.reason;
-  noteGlitch('Promise: '+(r&&r.message?r.message:r||'rejected'));
+  setStatus('Error: '+(r&&r.message?r.message:r||'promise failed'));
 });
 
 function loadScriptList(urls,done,label,timeoutMs){
   var i=0;
-  var limit=timeoutMs||2200;
+  var limit=timeoutMs||2500;
   function next(){
     if(i>=urls.length){done(false);return;}
     var url=urls[i++];
-    diag.engine='Loading '+(label||'script')+' ('+i+'/'+urls.length+')...';
-    renderDiag();
+    setStatus('Loading '+(label||'script')+' ('+i+'/'+urls.length+')...');
     var finished=false;
     var s=document.createElement('script');
     var timer=setTimeout(function(){
@@ -107,7 +92,6 @@ function loadScriptList(urls,done,label,timeoutMs){
       if(finished)return;
       finished=true;
       clearTimeout(timer);
-      noteGlitch('Failed script: '+url);
       next();
     };
     s.src=url;
@@ -128,20 +112,17 @@ var GLTF_URLS=[
 
 loadScriptList(THREE_URLS,function(ok){
   if(!ok||typeof THREE==='undefined'){
-    diag.engine='Error: Three.js unavailable';
-    renderDiag();
+    setStatus('Error: Could not load Three.js (check network/ad-blocker or serve locally)');
     return;
   }
-  loadScriptList(GLTF_URLS,function(gltfOk){
-    diag.engine=gltfOk?'3D Ready (Three + GLTFLoader)':'3D Ready (Three only)';
-    renderDiag();
+  loadScriptList(GLTF_URLS,function(){
     try{
       startGame();
     }catch(err){
-      noteGlitch('Init: '+(err&&err.message?err.message:err));
+      setStatus('Init error: '+(err&&err.message?err.message:err));
     }
-  },'GLTFLoader',1800);
-},'Three.js',2200);
+  },'GLTFLoader',2000);
+},'Three.js',2500);
 
 function startGame(){
   var cv=document.getElementById('c');
@@ -154,6 +135,7 @@ function startGame(){
   S.add(new THREE.HemisphereLight(0xffffff,0x778899,.85));
   var sun=new THREE.DirectionalLight(0xffffff,.6);sun.position.set(40,80,30);S.add(sun);
 
+  // Floor: studs.png
   var g=document.createElement('canvas');g.width=g.height=64;var gx=g.getContext('2d');
   gx.fillStyle='#8d949d';gx.fillRect(0,0,64,64);gx.strokeStyle='#7a828c';gx.lineWidth=3;gx.strokeRect(0,0,64,64);
   var gt=new THREE.CanvasTexture(g);gt.wrapS=gt.wrapT=THREE.RepeatWrapping;gt.repeat.set(256,256);
@@ -163,81 +145,39 @@ function startGame(){
   gr.rotation.x=-Math.PI/2;
   S.add(gr);
 
-  function applyStudsImage(img,srcLabel){
-    var w=img.naturalWidth||img.width;
-    var h=img.naturalHeight||img.height;
-    if(!w||!h){
-      noteGlitch('studs.png had 0x0 dimensions');
-      return;
-    }
-
-    var pot=document.createElement('canvas');
-    pot.width=256;
-    pot.height=256;
-    var pctx=pot.getContext('2d');
-    pctx.clearRect(0,0,256,256);
-    pctx.fillStyle='#8d949d';
-    pctx.fillRect(0,0,256,256);
-    pctx.drawImage(img,0,0,256,256);
-
-    try{
-      var sample=pctx.getImageData(0,0,4,4).data;
-      var nonZero=false;
-      for(var i=0;i<sample.length;i+=4){
-        if(sample[i]>0||sample[i+1]>0||sample[i+2]>0){nonZero=true;break;}
-      }
-      var tex=new THREE.CanvasTexture(pot);
-      tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
-      tex.repeat.set(128,128);
-      tex.anisotropy=R.capabilities.getMaxAnisotropy();
-      tex.needsUpdate=true;
-      floorMat.map=tex;
-      floorMat.needsUpdate=true;
-      diag.studs=srcLabel+' ('+w+'x'+h+', pixelCheck='+(nonZero?'ok':'dark/zero')+')';
-      renderDiag();
-    }catch(err){
-      var rawTex=new THREE.Texture(img);
-      rawTex.generateMipmaps=false;
-      rawTex.minFilter=THREE.LinearFilter;
-      rawTex.magFilter=THREE.LinearFilter;
-      rawTex.wrapS=rawTex.wrapT=THREE.ClampToEdgeWrapping;
-      rawTex.needsUpdate=true;
-      floorMat.map=rawTex;
-      floorMat.needsUpdate=true;
-      diag.studs=srcLabel+' ('+w+'x'+h+', file:// raw fallback)';
-      noteGlitch('Studs canvas tainted under '+location.protocol+'; used raw texture');
-      renderDiag();
-    }
+  function setStudsFromImg(img){
+    var tex=new THREE.Texture(img);
+    tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+    tex.repeat.set(128,128);
+    tex.needsUpdate=true;
+    floorMat.map=tex;
+    floorMat.needsUpdate=true;
   }
 
-  (function loadStudsAuto(){
-    var urls=['./studs.png','studs.png','./Studs.png','Studs.png'];
+  function loadStudsAuto(){
+    var urls=['./studs.png','studs.png'];
     var idx=0;
     function tryNext(){
-      if(idx>=urls.length){
-        diag.studs='default grid (not loaded from folder)';
-        renderDiag();
-        return;
-      }
-      var url=urls[idx++];
+      if(idx>=urls.length)return;
       var im=new Image();
-      im.onload=function(){
-        var finish=function(){applyStudsImage(im,url)};
-        if(typeof im.decode==='function'){
-          im.decode().then(finish).catch(finish);
-        }else{
-          finish();
-        }
-      };
-      im.onerror=function(){
-        noteGlitch('Studs load failed for '+url);
-        tryNext();
-      };
-      im.src=url;
+      im.onload=function(){setStudsFromImg(im)};
+      im.onerror=function(){idx++;tryNext()};
+      im.src=urls[idx];
     }
     tryNext();
-  })();
+  }
+  loadStudsAuto();
 
+  document.getElementById('studInput').onchange=function(e){
+    var file=e.target.files&&e.target.files[0];
+    if(!file)return;
+    var url=URL.createObjectURL(file);
+    var im=new Image();
+    im.onload=function(){setStudsFromImg(im);URL.revokeObjectURL(url)};
+    im.src=url;
+  };
+
+  // Solid blocks: x,z,w,h,d,color
   var B=[[-16,-10,14,1,14,0xdde8f2],[10,-8,8,3,8,0xa3a2a5],[20,-8,8,6,8,0x7f8a96],[30,-8,8,9,8,0x5f6b78]];
   B.forEach(function(b){
     var m=new THREE.Mesh(new THREE.BoxGeometry(b[2],b[3],b[4]),new THREE.MeshLambertMaterial({color:b[5]}));
@@ -245,6 +185,7 @@ function startGame(){
     S.add(m);
   });
 
+  // Player container (P.position.y = ground/feet height)
   var P=new THREE.Group();S.add(P);
   var gltfRig=null;
   var baseScale=1;
@@ -252,6 +193,7 @@ function startGame(){
   var MODEL_YAW_OFFSET=Math.PI;
   var FOOT_LIFT=1.5;
 
+  // Fallback R6 rig: feet at y = 0, torso at y = 3, head at y = 4.6
   var fbRoot=new THREE.Group();P.add(fbRoot);
   var fbMat=new THREE.MeshLambertMaterial({color:0x7f7f7f});
   var fbTorso=new THREE.Mesh(new THREE.BoxGeometry(2,2,1),fbMat);fbTorso.position.y=3;fbRoot.add(fbTorso);
@@ -294,26 +236,21 @@ function startGame(){
     if(!box.isEmpty()&&isFinite(box.min.y)){
       var center=new THREE.Vector3();
       box.getCenter(center);
-      gltfRig.position.set(-center.x,-box.min.y+FOOT_LIFT,0);
-      diag.rig='GLB ('+sc.toFixed(4)+'x, yMin='+box.min.y.toFixed(2)+', yMax='+box.max.y.toFixed(2)+')';
-    }else{
-      diag.rig='GLB ('+sc.toFixed(4)+'x, empty bounds)';
-      noteGlitch('GLB bounding box was empty/non-finite');
+      gltfRig.position.set(
+        -center.x,
+        -box.min.y+FOOT_LIFT,
+        0
+      );
     }
-    renderDiag();
+    setStatus('Rig: GLB ('+sc.toFixed(4)+'x)');
   }
 
-  function attachGLB(gltf,srcLabel){
+  function attachGLB(gltf){
     try{
-      if(!gltf||!gltf.scene){
-        noteGlitch('GLB loaded with no scene ('+srcLabel+')');
-        return;
-      }
+      if(!gltf||!gltf.scene)return;
       var scene=gltf.scene;
-      var meshCount=0;
       scene.traverse(function(obj){
         if(obj.isMesh||obj.isSkinnedMesh){
-          meshCount++;
           obj.visible=true;
           obj.frustumCulled=false;
           var mats=Array.isArray(obj.material)?obj.material:[obj.material];
@@ -339,43 +276,42 @@ function startGame(){
       userScaleMult=3.1676;
       fbRoot.visible=false;
       alignRigToPlayer();
-      if(meshCount===0)noteGlitch('GLB scene has 0 meshes');
     }catch(err){
       fbRoot.visible=true;
-      diag.rig='Built-in R6 (GLB attach error)';
-      noteGlitch('attachGLB: '+(err&&err.message?err.message:err));
-      renderDiag();
+      setStatus('Rig: Built-in R6 (GLB error: '+err.message+')');
     }
   }
 
-  renderDiag();
+  setStatus('Rig: Built-in R6');
   var loader=(typeof THREE.GLTFLoader==='function')?new THREE.GLTFLoader():null;
-  if(loader){
-    var rigPaths=['./r6rig.glb','r6rig.glb','./R6rig.glb','./r6 rig.glb'];
+  if(loader&&location.protocol!=='file:'){
+    var rigPaths=['./r6rig.glb','r6rig.glb','./r6 rig.glb'];
     var rigIdx=0;
     function tryLoadRig(){
       if(rigIdx>=rigPaths.length){
-        diag.rig=location.protocol==='file:'
-          ?'Built-in R6 (blocked by file:// origin)'
-          :'Built-in R6 (no GLB found)';
-        renderDiag();
+        setStatus('Rig: Built-in R6');
         return;
       }
       var path=rigPaths[rigIdx++];
-      loader.load(
-        path,
-        function(gltf){attachGLB(gltf,path)},
-        undefined,
-        function(err){
-          noteGlitch('GLB '+path+' failed: '+(err&&err.message?err.message:'XHR/parse error'));
-          tryLoadRig();
-        }
-      );
+      loader.load(path,function(gltf){attachGLB(gltf)},undefined,function(){tryLoadRig()});
     }
     tryLoadRig();
-  }else{
-    noteGlitch('GLTFLoader constructor missing');
+  }else if(location.protocol==='file:'){
+    setStatus('Rig: Built-in R6 (use local server or file picker for GLB)');
   }
+
+  document.getElementById('glbInput').onchange=function(e){
+    var file=e.target.files&&e.target.files[0];
+    if(!file||!loader)return;
+    var url=URL.createObjectURL(file);
+    loader.load(url,function(gltf){
+      attachGLB(gltf);
+      URL.revokeObjectURL(url);
+    },undefined,function(){
+      URL.revokeObjectURL(url);
+      setStatus('Rig: Failed to parse GLB');
+    });
+  };
 
   var WALK=16,JUMP=50,GRAV=196.2,pos=new THREE.Vector3(0,0,0),vy=0,ground=true,face_a=0,tgt=0;
   var yaw=0,pit=.35,dist=12.5,keys={},open=false,ptr=null;
@@ -454,7 +390,7 @@ function startGame(){
   function size(){R.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
   addEventListener('resize',size);size();
   var last=performance.now();
-  (function loop(n){var dt=Math.min(.05,(n-last)/1000);last=n;try{step(dt)}catch(e){noteGlitch('Step: '+(e&&e.message?e.message:e))}R.render(S,cam);requestAnimationFrame(loop)})(last);
+  (function loop(n){var dt=Math.min(.05,(n-last)/1000);last=n;try{step(dt)}catch(e){setStatus('Step error: '+(e&&e.message?e.message:e))}R.render(S,cam);requestAnimationFrame(loop)})(last);
 }
 })();
 </script></body></html>
