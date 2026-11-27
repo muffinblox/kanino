@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Muffinblox</title>
+<title>R6 Menu & Movement</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&family=Source+Sans+Pro:wght@400;600;700&display=swap" rel="stylesheet">
@@ -33,6 +33,18 @@ canvas{display:block;width:100%;height:100%}
 #left{position:fixed;inset:0;background:#10151c;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;font-size:20px;z-index:4}
 #hint{position:fixed;bottom:10px;left:10px;font-size:12px;color:#fff;text-shadow:0 1px 2px #0008;z-index:2}
 #status{position:fixed;top:44px;left:10px;font-size:11px;color:#fff;background:rgba(0,0,0,.45);padding:3px 7px;border-radius:3px;pointer-events:none;z-index:2}
+
+/* Mobile joystick & jump controls (shown on touch/mobile or small screens) */
+#mobileControls{position:fixed;inset:0;pointer-events:none;z-index:2;display:none}
+body.is-mobile #mobileControls{display:block}
+#joyZone{position:fixed;left:calc(28px + env(safe-area-inset-left,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));width:136px;height:136px;pointer-events:auto;touch-action:none}
+#joyBg{width:100%;height:100%;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.12) 56%,rgba(255,255,255,.32) 60%,rgba(255,255,255,.14) 64%,transparent 72%);background-size:cover;background-position:center;border:2px solid rgba(255,255,255,.45);box-sizing:border-box;position:relative}
+#joyBg.has-img{border:0;background-color:transparent}
+#joyKnob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin-left:-27px;margin-top:-27px;border-radius:50%;background:rgba(255,255,255,.28);background-size:cover;background-position:center;border:2px solid rgba(255,255,255,.65);box-sizing:border-box;transform:translate(0px,0px);transition:transform .04s linear}
+#joyKnob.has-img{border:0;background-color:transparent}
+#jumpBtn{position:fixed;right:calc(32px + env(safe-area-inset-right,0px));bottom:calc(34px + env(safe-area-inset-bottom,0px));width:86px;height:86px;border-radius:50%;background:rgba(255,255,255,.22);background-size:cover;background-position:center;border:2px solid rgba(255,255,255,.65);pointer-events:auto;touch-action:none;cursor:pointer;padding:0;outline:none;display:flex;align-items:center;justify-content:center}
+#jumpBtn.has-img{border:0;background-color:transparent}
+#jumpBtn.pressed{transform:scale(.94)}
 </style></head><body>
 <canvas id="c"></canvas>
 <div id="status">Starting...</div>
@@ -44,6 +56,12 @@ canvas{display:block;width:100%;height:100%}
 <div class="keys"><button data-k="r"><i>R</i>Reset Character</button><button data-k="l"><i>L</i>Leave Game</button><button data-k="esc"><i>ESC</i>Resume Game</button></div></div>
 <div id="left">You left the game.<button class="b" id="rejoin" style="height:34px;font-size:16px">Rejoin</button></div>
 <div id="hint">WASD move · Space jump · Right-drag or arrow keys rotate camera · Scroll zoom · Esc menu</div>
+<div id="mobileControls">
+  <div id="joyZone" aria-label="Move Joystick">
+    <div id="joyBg"><div id="joyKnob"></div></div>
+  </div>
+  <button id="jumpBtn" type="button" aria-label="Jump"></button>
+</div>
 <script>
 (function(){
 var statusEl=document.getElementById('status');
@@ -56,6 +74,26 @@ addEventListener('unhandledrejection',function(e){
   var r=e&&e.reason;
   setStatus('Error: '+(r&&r.message?r.message:r||'promise failed'));
 });
+
+function applyMobileImage(el, url){
+  if(!el)return;
+  var test=new Image();
+  test.onload=function(){
+    el.style.backgroundImage='url("'+url+'")';
+    el.classList.add('has-img');
+  };
+  test.src=url;
+}
+applyMobileImage(document.getElementById('joyBg'),'joystick_circle.png');
+applyMobileImage(document.getElementById('joyKnob'),'joystick_thumb.png');
+applyMobileImage(document.getElementById('jumpBtn'),'jump_button.png');
+
+function updateMobileMode(){
+  var isTouch=('ontouchstart' in window)||(navigator.maxTouchPoints>0)||(window.matchMedia&&window.matchMedia('(pointer:coarse)').matches);
+  document.body.classList.toggle('is-mobile',Boolean(isTouch));
+}
+updateMobileMode();
+addEventListener('resize',updateMobileMode);
 
 function loadScriptList(urls,done,label,timeoutMs){
   var i=0;
@@ -181,7 +219,6 @@ function startGame(){
     }else{
       blockTopMats.push(topMat);
     }
-    // BoxGeometry material order: +x, -x, +y (top), -y (bottom), +z, -z
     var mats=[sideMat,sideMat,topMat,sideMat,sideMat,sideMat];
     var m=new THREE.Mesh(new THREE.BoxGeometry(b[2],b[3],b[4]),mats);
     m.position.set(b[0],b[3]/2,b[1]);
@@ -313,8 +350,72 @@ function startGame(){
 
   var WALK=16,JUMP=50,GRAV=196.2,STEP_MAX=1.5,pos=new THREE.Vector3(-16,1,-10),vy=0,ground=true,face_a=0,tgt=0;
   var yaw=0,pit=.35,dist=12.5,keys={},open=false,ptr=null;
+  var joyVec={x:0,y:0},joyId=null,jumpHeld=false;
 
-  function reset(){pos.set(-16,1,-10);vy=0;face_a=0;if(open)setOpen(false)}
+  var joyZone=document.getElementById('joyZone');
+  var joyKnob=document.getElementById('joyKnob');
+  var jumpBtn=document.getElementById('jumpBtn');
+
+  function updateJoystick(clientX,clientY){
+    var rect=joyZone.getBoundingClientRect();
+    var cx=rect.left+rect.width/2;
+    var cy=rect.top+rect.height/2;
+    var maxR=rect.width*0.36;
+    var dx=clientX-cx;
+    var dy=clientY-cy;
+    var len=Math.hypot(dx,dy);
+    if(len>maxR&&len>0){
+      dx=(dx/len)*maxR;
+      dy=(dy/len)*maxR;
+    }
+    joyKnob.style.transform='translate('+dx.toFixed(1)+'px,'+dy.toFixed(1)+'px)';
+    joyVec.x=dx/maxR;
+    joyVec.y=-dy/maxR;
+  }
+
+  function resetJoystick(){
+    joyId=null;
+    joyVec.x=0;
+    joyVec.y=0;
+    joyKnob.style.transform='translate(0px,0px)';
+  }
+
+  joyZone.addEventListener('pointerdown',function(e){
+    e.stopPropagation();
+    joyId=e.pointerId;
+    joyZone.setPointerCapture(e.pointerId);
+    updateJoystick(e.clientX,e.clientY);
+  });
+  joyZone.addEventListener('pointermove',function(e){
+    if(e.pointerId!==joyId)return;
+    e.stopPropagation();
+    updateJoystick(e.clientX,e.clientY);
+  });
+  joyZone.addEventListener('pointerup',function(e){
+    if(e.pointerId!==joyId)return;
+    e.stopPropagation();
+    resetJoystick();
+  });
+  joyZone.addEventListener('pointercancel',function(e){
+    if(e.pointerId!==joyId)return;
+    resetJoystick();
+  });
+
+  jumpBtn.addEventListener('pointerdown',function(e){
+    e.stopPropagation();
+    jumpHeld=true;
+    jumpBtn.classList.add('pressed');
+    jumpBtn.setPointerCapture(e.pointerId);
+  });
+  function releaseJump(e){
+    if(e)e.stopPropagation();
+    jumpHeld=false;
+    jumpBtn.classList.remove('pressed');
+  }
+  jumpBtn.addEventListener('pointerup',releaseJump);
+  jumpBtn.addEventListener('pointercancel',releaseJump);
+
+  function reset(){pos.set(-16,1,-10);vy=0;face_a=0;resetJoystick();jumpHeld=false;jumpBtn.classList.remove('pressed');if(open)setOpen(false)}
   function footH(px,pz,fy){
     var h=0;
     B.forEach(function(b){
@@ -332,15 +433,20 @@ function startGame(){
   }
 
   function step(dt){
-    var ix=(keys.d?1:0)-(keys.a?1:0),iz=(keys.w?1:0)-(keys.s?1:0);
+    var ix=(keys.d?1:0)-(keys.a?1:0)+joyVec.x;
+    var iz=(keys.w?1:0)-(keys.s?1:0)+joyVec.y;
+    if(Math.hypot(ix,iz)>1){
+      var mag=Math.hypot(ix,iz);
+      ix/=mag;iz/=mag;
+    }
     if(keys.arrowleft)yaw+=2*dt;if(keys.arrowright)yaw-=2*dt;
     if(open){ix=iz=0}
-    var sy=Math.sin(yaw),cy=Math.cos(yaw),mx=-sy*iz+cy*ix,mz=-cy*iz-sy*ix,l=Math.hypot(mx,mz),moving=l>0;
+    var sy=Math.sin(yaw),cy=Math.cos(yaw),mx=-sy*iz+cy*ix,mz=-cy*iz-sy*ix,l=Math.hypot(mx,mz),moving=l>0.04;
     if(moving){
       mx/=l;mz/=l;pos.x+=mx*WALK*dt;pos.z+=mz*WALK*dt;tgt=Math.atan2(-mx,-mz);
       var d=Math.atan2(Math.sin(tgt-face_a),Math.cos(tgt-face_a));face_a+=d*Math.min(1,dt*14);
     }
-    if(!open&&keys[' ']&&ground){vy=JUMP;ground=false}
+    if(!open&&(keys[' ']||jumpHeld)&&ground){vy=JUMP;ground=false}
     var prev=pos.y;vy-=GRAV*dt;pos.y+=vy*dt;
     var h=footH(pos.x,pos.z,prev);
     if(h>pos.y&&h-pos.y<=STEP_MAX&&vy<=0){
@@ -381,7 +487,7 @@ function startGame(){
     if(k===' '||k.indexOf('arrow')===0)e.preventDefault();keys[k]=true;
   });
   addEventListener('keyup',function(e){keys[e.key.toLowerCase()]=false});
-  addEventListener('blur',function(){keys={}});
+  addEventListener('blur',function(){keys={};resetJoystick();jumpHeld=false;jumpBtn.classList.remove('pressed');});
   cv.addEventListener('contextmenu',function(e){e.preventDefault()});
   cv.addEventListener('pointerdown',function(e){if(e.button===2||e.pointerType==='touch'){ptr={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId)}});
   cv.addEventListener('pointermove',function(e){if(!ptr||open)return;yaw-=(e.clientX-ptr.x)*.006*sens;pit=Math.max(-.2,Math.min(1.4,pit+(e.clientY-ptr.y)*.006*sens));ptr={x:e.clientX,y:e.clientY}});
