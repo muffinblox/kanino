@@ -1,0 +1,61 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Loading</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400&display=swap" rel="stylesheet">
+
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #fff;
+      width: 100%;
+      height: 100vh;
+      font-family: 'Source Sans 3', sans-serif;
+      overflow: hidden;
+    }
+
+    .loading-screen {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .loading-image {
+      width: 38px;
+      height: 38px;
+      object-fit: contain;
+    }
+
+    .loading-text {
+      position: absolute;
+      bottom: 13%;
+      font-size: 15px;
+      font-weight: 400;
+      color: #888;
+      letter-spacing: 0.2px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="loading-screen">
+    <img src="logo.png" class="loading-image" alt="">
+    <div class="loading-text">Loading..</div>
+  </div>
+
+</body>
+</html>
