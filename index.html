@@ -6,7 +6,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&family=Source+Sans+Pro:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--font:"Source Sans 3","Source Sans Pro","Segoe UI",Arial,sans-serif;--panel:rgba(86,92,104,.78);--btn:rgba(112,120,136,.9);--txt:#fff;--dim:#c4c9d1;--blue:#00a2ff;--bar:rgba(78,84,96,.72);
+:root{--font:"Source Sans 3","Source Sans Pro","Segoe UI",Arial,sans-serif;--panel:rgb(86,92,104);--panel-soft:rgba(86,92,104,.78);--btn:rgb(112,120,136);--txt:#fff;--dim:#c4c9d1;--blue:#00a2ff;--bar:rgba(78,84,96,.72);
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 *,*::before,*::after{font-family:var(--font)}
 html,body{height:100%;margin:0;background:#8bbcf0;overflow:hidden;font-family:var(--font);color:var(--txt);user-select:none}
@@ -18,14 +18,14 @@ canvas{display:block;width:100%;height:100%}
 #lb{position:fixed;top:calc(40px + env(safe-area-inset-top,0px));right:0;width:150px;background:var(--bar);font-size:12px;padding:3px 8px;z-index:2}
 #menu{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,94vw);display:none;z-index:3}
 #menu.open{display:block}
-.tabs,.row,.keys button{background:var(--panel);border-radius:3px}
+.tabs,.keys button{background:var(--panel);border-radius:3px}
+.row{background:var(--panel-soft);border-radius:3px;display:flex;align-items:center;gap:8px;min-height:34px;padding:0 10px;margin-bottom:8px;font-size:15px;font-weight:600}
 .tabs{display:flex;margin-bottom:8px}
 .tab{flex:1;text-align:center;padding:10px 0 8px;color:var(--dim);font-weight:600;font-size:15px;cursor:pointer;border-bottom:3px solid transparent}
 .tab.on{color:#fff;border-bottom-color:var(--blue)}
-.row{display:flex;align-items:center;gap:8px;min-height:34px;padding:0 10px;margin-bottom:8px;font-size:15px;font-weight:600}
 .row .sp{flex:1}
 .b{background:var(--btn);border:0;color:#fff;font:600 14px/1 var(--font);border-radius:3px;height:24px;padding:0 24px;cursor:pointer}
-.b:hover{background:rgba(140,150,168,.95)}
+.b:hover{background:rgb(140,150,168)}
 #panelbox{min-height:132px}
 .keys{display:flex;gap:8px;margin-top:12px}
 .keys button{flex:1;display:flex;align-items:center;gap:10px;height:34px;border:0;color:#fff;font:600 15px/1 var(--font);cursor:pointer;padding:0 6px}
@@ -45,7 +45,20 @@ body.is-mobile #mobileControls{display:block}
 #jumpBtn{position:fixed;right:calc(32px + env(safe-area-inset-right,0px));bottom:calc(34px + env(safe-area-inset-bottom,0px));width:86px;height:86px;border-radius:50%;background:rgba(255,255,255,.22);background-size:cover;background-position:center;border:2px solid rgba(255,255,255,.65);pointer-events:auto;touch-action:none;cursor:pointer;padding:0;outline:none;display:flex;align-items:center;justify-content:center}
 #jumpBtn.has-img{border:0;background-color:transparent}
 #jumpBtn.pressed{transform:scale(.94)}
+
+/* Loading screen */
+#loadingOverlay{position:fixed;inset:0;background:#fff;width:100%;height:100%;font-family:"Source Sans 3",sans-serif;overflow:hidden;z-index:10;transition:opacity .35s ease}
+#loadingOverlay.fade-out{opacity:0;pointer-events:none}
+.loading-screen{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+.loading-image{width:200px;height:200px;object-fit:contain}
+.loading-text{position:absolute;bottom:13%;font-size:22px;font-weight:400;color:#888;letter-spacing:0.2px}
 </style></head><body>
+<div id="loadingOverlay">
+  <div class="loading-screen">
+    <img src="logo.png" class="loading-image" alt="">
+    <div class="loading-text">Loading..</div>
+  </div>
+</div>
 <canvas id="c"></canvas>
 <div id="status">Starting...</div>
 <div id="bar"><button id="mb" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
@@ -67,12 +80,38 @@ body.is-mobile #mobileControls{display:block}
 var statusEl=document.getElementById('status');
 function setStatus(msg){if(statusEl)statusEl.textContent=msg;}
 
+var loadingOverlay=document.getElementById('loadingOverlay');
+var loadingStart=performance.now();
+var minLoadMs=1200;
+var gameReady=false;
+var loadingHidden=false;
+
+function tryHideLoading(){
+  if(loadingHidden||!gameReady||!loadingOverlay)return;
+  var elapsed=performance.now()-loadingStart;
+  var wait=Math.max(0,minLoadMs-elapsed);
+  setTimeout(function(){
+    if(loadingHidden||!loadingOverlay)return;
+    loadingHidden=true;
+    loadingOverlay.classList.add('fade-out');
+    setTimeout(function(){
+      if(loadingOverlay&&loadingOverlay.parentNode){
+        loadingOverlay.parentNode.removeChild(loadingOverlay);
+      }
+    },360);
+  },wait);
+}
+
 addEventListener('error',function(e){
   setStatus('Error: '+(e&&e.message?e.message:'script error'));
+  gameReady=true;
+  tryHideLoading();
 });
 addEventListener('unhandledrejection',function(e){
   var r=e&&e.reason;
   setStatus('Error: '+(r&&r.message?r.message:r||'promise failed'));
+  gameReady=true;
+  tryHideLoading();
 });
 
 function applyMobileImage(el, url){
@@ -143,6 +182,8 @@ var GLTF_URLS=[
 loadScriptList(THREE_URLS,function(ok){
   if(!ok||typeof THREE==='undefined'){
     setStatus('Error: Could not load Three.js (check network/ad-blocker or serve locally)');
+    gameReady=true;
+    tryHideLoading();
     return;
   }
   loadScriptList(GLTF_URLS,function(){
@@ -151,6 +192,8 @@ loadScriptList(THREE_URLS,function(ok){
     }catch(err){
       setStatus('Init error: '+(err&&err.message?err.message:err));
     }
+    gameReady=true;
+    tryHideLoading();
   },'GLTFLoader',2000);
 },'Three.js',2500);
 
