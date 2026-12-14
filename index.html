@@ -17,7 +17,7 @@ canvas{display:block;width:100%;height:100%}
 #bar button{background:none;border:0;color:#fff;width:32px;height:32px;cursor:pointer;padding:4px}
 #bar svg{width:100%;height:100%;stroke:#fff;fill:none;stroke-width:2}
 #me{margin-left:auto;text-align:right;font-size:12px;line-height:1.1}#me small{font-size:10px;color:var(--dim)}
-#lb{position:fixed;top:calc(40px + env(safe-area-inset-top,0px));right:0;width:150px;background:var(--bar);font-size:12px;padding:3px 8px;z-index:2}
+#lb{position:fixed;top:calc(40px + env(safe-area-inset-top,0px));right:0;width:150px;background:rgba(0,0,0,.45);font-size:12px;padding:3px 8px;z-index:2}
 #menu{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,94vw);display:none;z-index:3}
 #menu.open{display:block}
 .tabs,.keys button{background:var(--panel);border-radius:3px}
@@ -214,6 +214,34 @@ function startGame(){
   var cam=new THREE.PerspectiveCamera(70,1,.1,1000);
   S.add(new THREE.HemisphereLight(0xffffff,0x778899,.85));
   var sun=new THREE.DirectionalLight(0xffffff,.6);sun.position.set(40,80,30);S.add(sun);
+
+  // Skybox using skybox.png
+  var skyMat=new THREE.MeshBasicMaterial({color:0x8bbcf0,side:THREE.BackSide,depthWrite:false,fog:false});
+  var skyMesh=new THREE.Mesh(new THREE.SphereGeometry(750,32,24),skyMat);
+  skyMesh.frustumCulled=false;
+  S.add(skyMesh);
+
+  function loadSkyboxAuto(){
+    var urls=['./skybox.png','skybox.png'];
+    var idx=0;
+    function tryNext(){
+      if(idx>=urls.length)return;
+      var im=new Image();
+      im.onload=function(){
+        var tex=new THREE.Texture(im);
+        tex.wrapS=THREE.RepeatWrapping;
+        tex.wrapT=THREE.ClampToEdgeWrapping;
+        tex.needsUpdate=true;
+        skyMat.color.setHex(0xffffff);
+        skyMat.map=tex;
+        skyMat.needsUpdate=true;
+      };
+      im.onerror=function(){idx++;tryNext()};
+      im.src=urls[idx];
+    }
+    tryNext();
+  }
+  loadSkyboxAuto();
 
   // Floor: studs.png
   var g=document.createElement('canvas');g.width=g.height=64;var gx=g.getContext('2d');
@@ -510,6 +538,7 @@ function startGame(){
     var t=new THREE.Vector3(pos.x,pos.y+3.5,pos.z),cp=Math.cos(pit);
     cam.position.set(t.x+Math.sin(yaw)*cp*dist,Math.max(.4,t.y+Math.sin(pit)*dist),t.z+Math.cos(yaw)*cp*dist);
     cam.lookAt(t);
+    skyMesh.position.copy(cam.position);
   }
 
   var T=['Players','Settings','Report','Help','Record'],tabs=document.querySelector('.tabs'),box_=document.getElementById('panelbox'),cur=0;
