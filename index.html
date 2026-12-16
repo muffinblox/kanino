@@ -70,7 +70,7 @@ body.is-mobile #mobileControls{display:block}
 <div id="menu"><div class="tabs"></div><div id="panelbox"></div>
 <div class="keys"><button data-k="r"><i>R</i>Reset Character</button><button data-k="l"><i>L</i>Leave Game</button><button data-k="esc"><i>ESC</i>Resume Game</button></div></div>
 <div id="left">Coming soon..<button class="b" id="rejoin" style="height:34px;font-size:16px">Rejoin</button></div>
-<div id="hint">v44 beta</div>
+<div id="hint">v46 beta</div>
 <div id="mobileControls">
   <div id="joyZone" aria-label="Move Joystick">
     <div id="joyBg"><div id="joyKnob"></div></div>
@@ -258,10 +258,11 @@ function startGame(){
   }
   loadSkyboxAuto();
 
-  // Floor: studs.png
+  // Floor: studs.png (1024 / 128 = 8 world units per tile)
+  var STUD_TILE_SIZE=8;
   var g=document.createElement('canvas');g.width=g.height=64;var gx=g.getContext('2d');
   gx.fillStyle='#8d949d';gx.fillRect(0,0,64,64);gx.strokeStyle='#7a828c';gx.lineWidth=3;gx.strokeRect(0,0,64,64);
-  var gt=new THREE.CanvasTexture(g);gt.wrapS=gt.wrapT=THREE.RepeatWrapping;gt.repeat.set(256,256);
+  var gt=new THREE.CanvasTexture(g);gt.wrapS=gt.wrapT=THREE.RepeatWrapping;gt.repeat.set(1024/STUD_TILE_SIZE,1024/STUD_TILE_SIZE);
 
   var floorMat=new THREE.MeshLambertMaterial({color:0xffffff,map:gt});
   var gr=new THREE.Mesh(new THREE.PlaneGeometry(1024,1024),floorMat);
@@ -273,7 +274,7 @@ function startGame(){
     studImg=img;
     var tex=new THREE.Texture(img);
     tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
-    tex.repeat.set(128,128);
+    tex.repeat.set(1024/STUD_TILE_SIZE,1024/STUD_TILE_SIZE);
     tex.needsUpdate=true;
     floorMat.map=tex;
     floorMat.needsUpdate=true;
@@ -336,7 +337,7 @@ function startGame(){
     if(b[6]){
       spawnTopMat=topMat;
     }else{
-      blockTopMats.push(topMat);
+      blockTopMats.push({mat:topMat,w:b[2],d:b[4]});
     }
     var mats=[sideMat,sideMat,topMat,sideMat,sideMat,sideMat];
     var m=new THREE.Mesh(new THREE.BoxGeometry(b[2],b[3],b[4]),mats);
@@ -346,13 +347,14 @@ function startGame(){
 
   function updateBlockStuds(){
     if(!studImg)return;
-    blockTopMats.forEach(function(mat){
+    blockTopMats.forEach(function(entry){
       var tex=new THREE.Texture(studImg);
       tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
-      tex.repeat.set(1,1);
+      // Tile proportionally to block width & depth so studs never stretch
+      tex.repeat.set(entry.w/STUD_TILE_SIZE,entry.d/STUD_TILE_SIZE);
       tex.needsUpdate=true;
-      mat.map=tex;
-      mat.needsUpdate=true;
+      entry.mat.map=tex;
+      entry.mat.needsUpdate=true;
     });
   }
 
