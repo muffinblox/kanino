@@ -209,14 +209,13 @@ function startGame(){
   var R=new THREE.WebGLRenderer({canvas:cv,antialias:true});
   R.setPixelRatio(Math.min(devicePixelRatio||1,2));
   var S=new THREE.Scene();
-  S.background=new THREE.Color(0x8bbcf0);
-  S.fog=new THREE.Fog(0x8bbcf0,150,500);
+  // Removed S.fog so distant sky and objects aren't washed out in blue fog
   var cam=new THREE.PerspectiveCamera(70,1,.1,1000);
   S.add(new THREE.HemisphereLight(0xffffff,0x778899,.85));
   var sun=new THREE.DirectionalLight(0xffffff,.6);sun.position.set(40,80,30);S.add(sun);
 
-  // Skybox using skybox.png
-  var skyMat=new THREE.MeshBasicMaterial({color:0x8bbcf0,side:THREE.BackSide,depthWrite:false,fog:false});
+  // Crisp skybox without blue fog or soft filtering blur
+  var skyMat=new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.BackSide,depthWrite:false,fog:false});
   var skyMesh=new THREE.Mesh(new THREE.SphereGeometry(750,32,24),skyMat);
   skyMesh.frustumCulled=false;
   S.add(skyMesh);
@@ -231,6 +230,9 @@ function startGame(){
         var tex=new THREE.Texture(im);
         tex.wrapS=THREE.RepeatWrapping;
         tex.wrapT=THREE.ClampToEdgeWrapping;
+        tex.magFilter=THREE.NearestFilter;
+        tex.minFilter=THREE.NearestFilter;
+        tex.generateMipmaps=false;
         tex.needsUpdate=true;
         skyMat.color.setHex(0xffffff);
         skyMat.map=tex;
