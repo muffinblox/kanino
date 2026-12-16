@@ -26,7 +26,7 @@ canvas{display:block;width:100%;height:100%}
 .tab{flex:1;text-align:center;padding:10px 0 8px;color:var(--dim);font-weight:600;font-size:15px;cursor:pointer;border-bottom:3px solid transparent}
 .tab.on{color:#fff;border-bottom-color:var(--blue)}
 .row .sp{flex:1}
-.b{background:var(--btn);border:0;color:#fff;font:600 14px/1 var(--font);border-radius:3px;height:24px;padding:0 24px;cursor:pointer}
+.b{background:var(--btn);border:0;color:#fff;font:600 14px/1 var(--font);border-radius:3px;height:24px;padding:0 16px;cursor:pointer;min-width:104px}
 .b:hover{background:rgb(140,150,168)}
 #panelbox{min-height:132px}
 .keys{display:flex;gap:8px;margin-top:12px}
@@ -36,7 +36,7 @@ canvas{display:block;width:100%;height:100%}
 #hint{position:fixed;bottom:10px;left:10px;font-size:12px;color:#fff;text-shadow:0 1px 2px #0008;z-index:2}
 #status{position:fixed;top:44px;left:10px;font-size:11px;color:#fff;background:rgba(0,0,0,.45);padding:3px 7px;border-radius:3px;pointer-events:none;z-index:2}
 
-/* Mobile joystick & jump controls (shown on touch/mobile or small screens) */
+/* Mobile joystick & jump controls */
 #mobileControls{position:fixed;inset:0;pointer-events:none;z-index:2;display:none}
 body.is-mobile #mobileControls{display:block}
 #joyZone{position:fixed;left:calc(28px + env(safe-area-inset-left,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));width:136px;height:136px;pointer-events:auto;touch-action:none}
@@ -70,7 +70,7 @@ body.is-mobile #mobileControls{display:block}
 <div id="menu"><div class="tabs"></div><div id="panelbox"></div>
 <div class="keys"><button data-k="r"><i>R</i>Reset Character</button><button data-k="l"><i>L</i>Leave Game</button><button data-k="esc"><i>ESC</i>Resume Game</button></div></div>
 <div id="left">Coming soon..<button class="b" id="rejoin" style="height:34px;font-size:16px">Rejoin</button></div>
-<div id="hint">v40 beta</div>
+<div id="hint">v44 beta</div>
 <div id="mobileControls">
   <div id="joyZone" aria-label="Move Joystick">
     <div id="joyBg"><div id="joyKnob"></div></div>
@@ -134,9 +134,23 @@ applyMobileImage(document.getElementById('joyBg'),'joystick_circle.png');
 applyMobileImage(document.getElementById('joyKnob'),'joystick_thumb.png');
 applyMobileImage(document.getElementById('jumpBtn'),'jump_button.png');
 
+// Mobile controls mode: 'auto' | 'on' | 'off'
+var mobilePref='auto';
+try{
+  var savedMobilePref=localStorage.getItem('kanino_mobile_controls');
+  if(savedMobilePref==='auto'||savedMobilePref==='on'||savedMobilePref==='off'){
+    mobilePref=savedMobilePref;
+  }
+}catch(e){}
+
+var onMobileToggleChange=null;
 function updateMobileMode(){
   var isTouch=('ontouchstart' in window)||(navigator.maxTouchPoints>0)||(window.matchMedia&&window.matchMedia('(pointer:coarse)').matches);
-  document.body.classList.toggle('is-mobile',Boolean(isTouch));
+  var show=(mobilePref==='on')||(mobilePref==='auto'&&Boolean(isTouch));
+  document.body.classList.toggle('is-mobile',show);
+  if(!show&&typeof onMobileToggleChange==='function'){
+    onMobileToggleChange();
+  }
 }
 updateMobileMode();
 addEventListener('resize',updateMobileMode);
@@ -209,7 +223,6 @@ function startGame(){
   var R=new THREE.WebGLRenderer({canvas:cv,antialias:true});
   R.setPixelRatio(Math.min(devicePixelRatio||1,2));
   var S=new THREE.Scene();
-  // Removed S.fog so distant sky and objects aren't washed out in blue fog
   var cam=new THREE.PerspectiveCamera(70,1,.1,1000);
   S.add(new THREE.HemisphereLight(0xffffff,0x778899,.85));
   var sun=new THREE.DirectionalLight(0xffffff,.6);sun.position.set(40,80,30);S.add(sun);
@@ -283,10 +296,36 @@ function startGame(){
 
   // Solid blocks: x,z,w,h,d,color,isSpawn
   var B=[
+    // Spawn pad
     [-16,-10,14,1,14,0xdde8f2,true],
+
+    // East staircase
     [10,-8,8,3,8,0x3b82f6,false],
     [20,-8,8,6,8,0xeab308,false],
-    [30,-8,8,9,8,0x22c55e,false]
+    [30,-8,8,9,8,0x22c55e,false],
+    [40,-8,10,12,10,0xef4444,false],
+
+    // North-East bridge & tower
+    [40,-22,6,12,10,0xf97316,false],
+    [40,-36,12,15,12,0xa855f7,false],
+    [26,-36,8,15,6,0xec4899,false],
+    [12,-36,10,18,10,0x06b6d4,false],
+
+    // South playground blocks
+    [-16,12,10,2,10,0xf43f5e,false],
+    [-4,16,8,4,8,0x8b5cf6,false],
+    [8,16,8,6,8,0x14b8a6,false],
+    [20,16,10,8,10,0xf59e0b,false],
+
+    // West stepping stones & monument
+    [-34,-10,6,2,6,0x6366f1,false],
+    [-44,-10,6,4,6,0x10b981,false],
+    [-54,-10,6,6,6,0xfacc15,false],
+    [-66,-10,12,8,12,0xe11d48,false],
+
+    // Decorative corner pillars
+    [-26,-24,4,14,4,0x64748b,false],
+    [-6,-24,4,14,4,0x64748b,false]
   ];
   var blockTopMats=[];
   var spawnTopMat=null;
@@ -495,6 +534,11 @@ function startGame(){
   jumpBtn.addEventListener('pointerup',releaseJump);
   jumpBtn.addEventListener('pointercancel',releaseJump);
 
+  onMobileToggleChange=function(){
+    resetJoystick();
+    releaseJump();
+  };
+
   function reset(){pos.set(-16,1,-10);vy=0;face_a=0;resetJoystick();jumpHeld=false;jumpBtn.classList.remove('pressed');if(open)setOpen(false)}
   function footH(px,pz,fy){
     var h=0;
@@ -545,10 +589,26 @@ function startGame(){
 
   var T=['Players','Settings','Report','Help','Record'],tabs=document.querySelector('.tabs'),box_=document.getElementById('panelbox'),cur=0;
   T.forEach(function(n,i){var d=document.createElement('div');d.className='tab';d.textContent=n;d.onclick=function(){cur=i;draw()};tabs.appendChild(d)});
+  function mobilePrefLabel(){
+    return mobilePref==='on'?'Enabled':mobilePref==='off'?'Disabled':'Auto';
+  }
   function draw(){
     [].forEach.call(tabs.children,function(d,i){d.classList.toggle('on',i===cur)});
     if(cur===0)box_.innerHTML='<div class="row">✉ Invite friends to play</div><div class="row">Player</div>';
-    else if(cur===1)box_.innerHTML='<div class="row">Camera sensitivity<span class="sp"></span><input type="range" id="sens" min="1" max="10" value="5"></div><div class="row">Graphics<span class="sp"></span>Automatic</div>';
+    else if(cur===1){
+      box_.innerHTML='<div class="row">Camera sensitivity<span class="sp"></span><input type="range" id="sens" min="1" max="10" value="'+(sens*5)+'"></div>'+
+        '<div class="row">Mobile controls<span class="sp"></span><button class="b" id="mobToggle" type="button">'+mobilePrefLabel()+'</button></div>'+
+        '<div class="row">Graphics<span class="sp"></span>Automatic</div>';
+      var mobBtn=document.getElementById('mobToggle');
+      if(mobBtn){
+        mobBtn.onclick=function(){
+          mobilePref=(mobilePref==='auto')?'on':(mobilePref==='on')?'off':'auto';
+          try{localStorage.setItem('kanino_mobile_controls',mobilePref);}catch(e){}
+          updateMobileMode();
+          mobBtn.textContent=mobilePrefLabel();
+        };
+      }
+    }
     else box_.innerHTML='<div class="row">'+(cur===2?'Select a player to report abuse.':cur===3?'Move: WASD · Jump: Space · Camera: right-drag · Menu: Esc':'Recording is not available in this demo.')+'</div>';
     var s=document.getElementById('sens');if(s)s.oninput=function(){sens=s.value/5};
   }
